@@ -273,17 +273,22 @@
                 @endif
 
                 <!-- Daily Real-Life Play Cap (4 Weeks Max) -->
+                @php
+                    $playedTodayCount = ($player?->isPlayedToday() ?? false) ? ($player->weeks_played_today ?? 0) : 0;
+                    $currentWeek = $player?->current_game_week ?? 1;
+                    $isFinalWeekOfMonth = $currentWeek >= 4;
+                @endphp
                 <div class="border-l border-slate-200 dark:border-slate-800 pl-4 pr-2">
                     <div class="flex items-center justify-between text-xs mb-1">
                         <span class="text-slate-600 dark:text-slate-400 font-medium">Played Today:</span>
-                        <span class="font-bold {{ ($player?->weeks_played_today ?? 0) >= 4 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-800 dark:text-slate-200' }} ml-2">
-                            {{ $player?->weeks_played_today ?? 0 }} / 4 Weeks
+                        <span class="font-bold {{ $playedTodayCount >= 4 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-800 dark:text-slate-200' }} ml-2">
+                            {{ $playedTodayCount }} / 4 Weeks
                         </span>
                     </div>
                     <div class="w-28 h-2 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
-                        <div class="h-full {{ ($player?->weeks_played_today ?? 0) >= 4 ? 'bg-amber-500 shadow-sm shadow-amber-400' : 'bg-cyan-500' }} rounded-full transition-all duration-300" style="width: {{ min(100, round((($player?->weeks_played_today ?? 0) / 4) * 100)) }}%"></div>
+                        <div class="h-full {{ $playedTodayCount >= 4 ? 'bg-amber-500 shadow-sm shadow-amber-400' : 'bg-cyan-500' }} rounded-full transition-all duration-300" style="width: {{ min(100, round(($playedTodayCount / 4) * 100)) }}%"></div>
                     </div>
-                    <span class="text-[9px] text-slate-500 dark:text-slate-400 block mt-0.5">New month every night</span>
+                    <span class="text-[9px] text-slate-500 dark:text-slate-400 block mt-0.5">Week {{ $currentWeek }} / 4 • New month nightly</span>
                 </div>
 
                 <!-- Digital Clock Visualizer (15m Countdown) -->
@@ -343,8 +348,10 @@
                                 <span wire:loading.remove wire:target="advanceWeek,advanceDay">
                                     @if($player?->hasReachedDailyPlayLimit ?? false)
                                         Daily Cap (4/4 Weeks)
+                                    @elseif($isFinalWeekOfMonth)
+                                        Complete Week 4
                                     @else
-                                        Turn to Week {{ min(4, ($player?->current_game_week ?? 1) + 1) }}
+                                        Turn to Week {{ $currentWeek + 1 }}
                                     @endif
                                 </span>
                                 <span wire:loading wire:target="advanceWeek,advanceDay">Advancing...</span>
@@ -2089,7 +2096,11 @@
                                 <span>📋</span>
                                 <span>Scheduled for Week {{ $player?->current_game_week ?? 1 }}</span>
                             </h3>
-                            <p class="text-[10px] text-slate-500 dark:text-slate-400">Executes immediately when turning to Week {{ min(4, ($player?->current_game_week ?? 1) + 1) }}</p>
+                            @if(($player?->current_game_week ?? 1) >= 4)
+                                <p class="text-[10px] text-slate-500 dark:text-slate-400">Executes immediately when completing Week 4</p>
+                            @else
+                                <p class="text-[10px] text-slate-500 dark:text-slate-400">Executes immediately when turning to Week {{ ($player?->current_game_week ?? 1) + 1 }}</p>
+                            @endif
                         </div>
                         <div class="flex items-center gap-1.5">
                             <span class="px-2 py-0.5 rounded text-[10px] bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 font-semibold border border-slate-200 dark:border-transparent">

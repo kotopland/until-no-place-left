@@ -531,3 +531,79 @@ test('action queue planner updates selected ward and refreshes people list in st
         ->assertSee('Hanako Chikusa')
         ->assertDontSee('Taro Naka');
 });
+
+test('action queue planner shows accurate current week, next week button, and daily play count', function () {
+    $session = GameSession::create([
+        'name' => 'Week Label Session',
+        'code' => 'week-label-1',
+        'current_game_month' => 1,
+        'current_game_week' => 3,
+        'current_game_day' => 3,
+        'calendar_date' => '2026-04-01',
+        'is_active' => true,
+        'next_tick_at' => now()->addHours(12),
+    ]);
+
+    $ward = Ward::create([
+        'name' => 'Naka-ku',
+        'name_ja' => '中区',
+        'slug' => 'naka-ku',
+        'center_lat' => 35.17,
+        'center_lng' => 136.90,
+        'spiritual_openness' => 30,
+    ]);
+
+    $user = User::factory()->create([
+        'current_game_session_id' => $session->id,
+        'home_ward_id' => $ward->id,
+        'current_game_month' => 1,
+        'current_game_week' => 3,
+        'current_game_day' => 3,
+        'weeks_processed_this_month' => 2,
+        'days_processed_this_month' => 2,
+        'weeks_played_today' => 2,
+        'days_played_today' => 2,
+        'last_played_real_date' => now()->startOfDay(),
+    ]);
+
+    $this->actingAs($user);
+
+    Livewire::test(ActionQueuePlanner::class)
+        ->assertSee('2 / 4 Weeks')
+        ->assertSee('Week 3 / 4')
+        ->assertSee('Turn to Week 4');
+
+    $user->update([
+        'current_game_week' => 4,
+        'current_game_day' => 4,
+        'weeks_processed_this_month' => 3,
+        'days_processed_this_month' => 3,
+        'weeks_played_today' => 3,
+        'days_played_today' => 3,
+    ]);
+
+    Livewire::test(ActionQueuePlanner::class)
+        ->assertSee('3 / 4 Weeks')
+        ->assertSee('Week 4 / 4')
+        ->assertSee('Complete Week 4')
+        ->assertDontSee('Turn to Week 4');
+
+    // Stale weeks_played_today from yesterday should display 0 / 4 Weeks and not block advancing
+    $user->update([
+        'current_game_week' => 1,
+        'current_game_day' => 1,
+        'weeks_processed_this_month' => 0,
+        'days_processed_this_month' => 0,
+        'weeks_played_today' => 4,
+        'days_played_today' => 4,
+        'last_played_real_date' => now()->subDay()->startOfDay(),
+    ]);
+
+    Livewire::test(ActionQueuePlanner::class)
+        ->assertSee('0 / 4 Weeks')
+        ->assertSee('Turn to Week 2')
+        ->call('advanceWeek', true);
+
+    expect($user->fresh()->current_game_week)->toBe(2)
+        ->and($user->fresh()->weeks_played_today)->toBe(1);
+});

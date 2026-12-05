@@ -991,7 +991,7 @@ class ActionQueuePlanner extends Component
         }
 
         // Check if player has reached the 4-week limit for this real-life day
-        if ($this->player->weeks_played_today >= 4 || $this->player->days_played_today >= 30) {
+        if ($this->player->hasReachedDailyPlayLimit) {
             if ($isManual) {
                 $this->dispatch('notify', [
                     'type' => 'warning',
@@ -1025,9 +1025,13 @@ class ActionQueuePlanner extends Component
         $this->dispatch('week-advanced');
         $this->dispatch('day-advanced');
         if ($isManual) {
+            $message = $this->player->weeks_processed_this_month >= 4
+                ? "Completed Week 4 / 4 (Month {$this->player->current_game_month} complete)! Processed {$result?->actionsProcessed} queued action(s). Bandwidth replenished to {$this->player->action_points} AP."
+                : "Advanced to Week {$this->player->current_game_week} / 4! Processed {$result?->actionsProcessed} queued action(s). Bandwidth replenished to {$this->player->action_points} AP.";
+
             $this->dispatch('notify', [
                 'type' => 'success',
-                'message' => "Advanced to Week {$this->player->current_game_week} / 4! Processed {$result?->actionsProcessed} queued action(s). Bandwidth replenished to {$this->player->action_points} AP.",
+                'message' => $message,
             ]);
         }
     }

@@ -812,7 +812,7 @@ class NagoyaMovementDashboard extends Component
             }
         }
 
-        if ($user->weeks_played_today >= 4 || $user->days_played_today >= 30) {
+        if ($user->hasReachedDailyPlayLimit) {
             if ($isManual) {
                 $this->dispatch('notify', [
                     'type' => 'warning',
@@ -843,9 +843,13 @@ class NagoyaMovementDashboard extends Component
         $this->dispatch('week-advanced');
         $this->dispatch('day-advanced');
         if ($isManual) {
+            $message = $user->weeks_processed_this_month >= 4
+                ? "Completed Week 4 / 4 (Month {$user->current_game_month} complete)! Processed {$result?->actionsProcessed} queued action(s). Bandwidth replenished to {$user->action_points} AP."
+                : "Advanced to Week {$user->current_game_week} / 4! Processed {$result?->actionsProcessed} queued action(s). Bandwidth replenished to {$user->action_points} AP.";
+
             $this->dispatch('notify', [
                 'type' => 'success',
-                'message' => "Advanced to Week {$user->current_game_week} / 4! Processed {$result?->actionsProcessed} queued action(s). Bandwidth replenished to {$user->action_points} AP.",
+                'message' => $message,
             ]);
         }
     }
