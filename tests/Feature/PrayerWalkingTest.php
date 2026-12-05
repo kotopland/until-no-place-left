@@ -331,3 +331,59 @@ test('game:reset command deletes all prayer walk records', function (): void {
 
     expect(PrayerWalk::where('game_session_id', $session->id)->count())->toBe(0);
 });
+
+test('prayer walk clamps npc trust_level and ward spiritual_openness at 100', function (): void {
+    $session = GameSession::create([
+        'name' => 'Nagoya Clamp Session',
+        'code' => 'nagoya-clamp',
+        'current_game_month' => 1,
+        'current_game_day' => 1,
+        'calendar_date' => '2026-04-01',
+        'is_active' => true,
+        'next_tick_at' => now()->addMinutes(10),
+    ]);
+
+    $ward = Ward::create([
+        'name' => 'Naka-ku',
+        'name_ja' => '中区',
+        'slug' => 'naka-ku',
+        'center_lat' => 35.1650,
+        'center_lng' => 136.9050,
+        'spiritual_openness' => 99,
+    ]);
+
+    $user = User::factory()->create([
+        'current_game_session_id' => $session->id,
+        'home_ward_id' => $ward->id,
+        'action_points' => 10,
+        'max_action_points' => 12,
+        'daily_action_points' => 12,
+    ]);
+
+    $npc = Npc::create([
+        'game_session_id' => $session->id,
+        'ward_id' => $ward->id,
+        'name' => 'High Trust Seeker',
+        'name_ja' => '高信頼',
+        'status' => ReceptivityStatus::Yellow,
+        'trust_level' => 254,
+        'lat' => 35.165,
+        'lng' => 136.905,
+    ]);
+
+    $action = QueuedMonthlyAction::create([
+        'game_session_id' => $session->id,
+        'user_id' => $user->id,
+        'ward_id' => $ward->id,
+        'action_type' => MinistryActionType::PrayerWalk,
+        'game_month' => 1,
+        'game_day' => 1,
+        'ap_cost' => 1,
+    ]);
+
+    $engine = new FourFieldsEngine;
+    $engine->resolveSingleAction($action, 1);
+
+    expect($npc->fresh()->trust_level)->toBe(100)
+        ->and($ward->fresh()->spiritual_openness)->toBe(100);
+});

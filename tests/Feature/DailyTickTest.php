@@ -343,3 +343,49 @@ test('daily play limit and midnight month resolution align with Asia/Tokyo timez
 
     $this->travelBack();
 });
+
+test('game session detects online active users with pending queued actions', function (): void {
+    $session = GameSession::create([
+        'name' => 'Online Check Session',
+        'code' => 'online-check-1',
+        'current_game_month' => 1,
+        'current_game_week' => 1,
+        'current_game_day' => 1,
+        'calendar_date' => '2026-04-01',
+        'is_active' => true,
+        'next_tick_at' => now()->addHours(12),
+    ]);
+
+    $ward = Ward::create([
+        'name' => 'Naka-ku',
+        'name_ja' => '中区',
+        'slug' => 'naka-ku',
+        'center_lat' => 35.17,
+        'center_lng' => 136.90,
+    ]);
+
+    $user = User::factory()->create([
+        'current_game_session_id' => $session->id,
+        'current_game_month' => 1,
+        'current_game_week' => 1,
+        'current_game_day' => 1,
+        'last_active_at' => now(),
+        'is_ai_colaborer' => false,
+    ]);
+
+    expect($session->hasOnlineActiveUsers(15))->toBeFalse();
+
+    QueuedMonthlyAction::create([
+        'game_session_id' => $session->id,
+        'user_id' => $user->id,
+        'ward_id' => $ward->id,
+        'action_type' => MinistryActionType::PrayerWalk,
+        'game_month' => 1,
+        'game_week' => 1,
+        'game_day' => 1,
+        'ap_cost' => 1,
+        'status' => QueuedActionStatus::Pending,
+    ]);
+
+    expect($session->hasOnlineActiveUsers(15))->toBeTrue();
+});

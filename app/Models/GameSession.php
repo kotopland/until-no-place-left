@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\QueuedActionStatus;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Factories\HasFactory;

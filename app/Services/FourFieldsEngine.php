@@ -26,6 +26,7 @@ use App\Models\PrayerWalk;
 use App\Models\QueuedMonthlyAction;
 use App\Models\User;
 use App\Models\Ward;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -1232,7 +1233,7 @@ class FourFieldsEngine
                         }
 
                         // Luke 10:9 Household Ripple: All immediate Oikos relations receive +20 trust!
-                        OikosRelationship::where('npc_id', $npc->id)->increment('trust_level', 20);
+                        $this->incrementClamped(OikosRelationship::where('npc_id', $npc->id), 'trust_level', 20);
 
                         $points = 50;
                         $narrative = "Miraculous answer to prayer! {$npc->name} experienced immediate physical relief and peace. Their whole household was amazed!";
@@ -1794,7 +1795,7 @@ class FourFieldsEngine
                 $roleAssigned = ContributionRole::Discipler;
 
                 // Generational ripple: all disciples under this leader receive +15 trust!
-                Npc::where('discipler_npc_id', $npc->id)->increment('trust_level', 15);
+                $this->incrementClamped(Npc::where('discipler_npc_id', $npc->id), 'trust_level', 15);
 
                 $narrative = "Conducted quarterly Iron on Iron (IoI) coaching with {$npc->name}. Diagnosed the 4 Fields, mapped 2nd & 3rd generational fruit, and resolved growth bottlenecks. Elevated to {$newTier->roleTitle()}!";
                 $coachTip = 'L3 Multiplication: Iron on Iron (Proverbs 27:17) uses generational mapping to shift leaders from addition to exponential multiplication.';
@@ -1813,7 +1814,7 @@ class FourFieldsEngine
                 $roleAssigned = ContributionRole::Discipler;
 
                 // Soften soil across the ward
-                Npc::where('ward_id', $npc->ward_id)->increment('trust_level', 10);
+                $this->incrementClamped(Npc::where('ward_id', $npc->ward_id), 'trust_level', 10);
 
                 $narrative = "Mobilized a regional Swarm Training with {$npc->name}! Modeled 4 Fields entry, assisted local teams, and aligned unreached strategy across {$ward->name}. Elevated to {$newTier->roleTitle()}!";
                 $coachTip = 'L4/L5 Movement Catalyzing: Swarm training brings multi-generational teams to saturate an unreached zone, seeding new 3/3rds groups and coaching regional trainers.';
@@ -1978,7 +1979,7 @@ class FourFieldsEngine
         $points = 30;
 
         foreach ($attendees as $att) {
-            $att->increment('trust_level', rand(15, 22));
+            $att->update(['trust_level' => min(100, $att->trust_level + rand(15, 22))]);
             if ($att->status === ReceptivityStatus::Unreached) {
                 $att->update([
                     'status' => ReceptivityStatus::Yellow,
@@ -2055,7 +2056,7 @@ class FourFieldsEngine
                 $trustChange = (int) max(1, round($trustChange * $proximityMultiplier));
             }
             $prevStatus = $targetNpc->status;
-            $targetNpc->increment('trust_level', $trustChange);
+            $targetNpc->update(['trust_level' => min(100, $targetNpc->trust_level + $trustChange)]);
 
             if ($targetNpc->status === ReceptivityStatus::Unreached) {
                 $targetNpc->update([
@@ -2066,8 +2067,8 @@ class FourFieldsEngine
             }
 
             // Oikos connection trust boost (+15%)
-            OikosRelationship::where('npc_id', $targetNpc->id)->increment('trust_level', 15);
-            OikosRelationship::where('related_npc_id', $targetNpc->id)->increment('trust_level', 15);
+            $this->incrementClamped(OikosRelationship::where('npc_id', $targetNpc->id), 'trust_level', 15);
+            $this->incrementClamped(OikosRelationship::where('related_npc_id', $targetNpc->id), 'trust_level', 15);
 
             // Record pioneer sowing / MAWL contribution
             NpcContribution::create([
@@ -2097,7 +2098,7 @@ class FourFieldsEngine
             ]);
 
             // Soften ward atmosphere
-            $ward->increment('spiritual_openness', 3);
+            $ward->update(['spiritual_openness' => min(100, $ward->spiritual_openness + 3)]);
 
             return new ActionResolutionOutcome(
                 actionId: $action->id,
@@ -2149,8 +2150,8 @@ class FourFieldsEngine
                     'status' => ReceptivityStatus::Yellow,
                     'yellow_since_game_month' => $gameMonth,
                     'seeking_months' => 0,
+                    'trust_level' => min(100, $unreachedNpc->trust_level + rand(14, 22)),
                 ]);
-                $unreachedNpc->increment('trust_level', rand(14, 22));
                 $discoveredNpc = $unreachedNpc;
                 $narrative = "Engaged local resident {$discoveredNpc->displayName} during prayer walk along {$routeName} in {$ward->name}. Spiritual soil softened as they opened up about their life.";
             } else {
@@ -2188,14 +2189,16 @@ class FourFieldsEngine
                     ->first();
 
                 if ($discoveredNpc) {
-                    $updates = ['is_person_of_peace' => true];
+                    $updates = [
+                        'is_person_of_peace' => true,
+                        'trust_level' => min(100, $discoveredNpc->trust_level + rand(18, 26)),
+                    ];
                     if ($discoveredNpc->status === ReceptivityStatus::Unreached) {
                         $updates['status'] = ReceptivityStatus::Yellow;
                         $updates['yellow_since_game_month'] = $gameMonth;
                         $updates['seeking_months'] = 0;
                     }
                     $discoveredNpc->update($updates);
-                    $discoveredNpc->increment('trust_level', rand(18, 26));
                 } else {
                     $midCoord = $pathCoords[intdiv(count($pathCoords), 2)] ?? [(float) $ward->center_lat, (float) $ward->center_lng];
                     $discoveredNpc = $this->spawnPersonOfPeaceResident((int) $action->game_session_id, $ward, $midCoord);
@@ -2225,10 +2228,12 @@ class FourFieldsEngine
 
         // Soften ward atmosphere and increment openness (+1 extra boost when interceding in your home base!)
         $opennessGain = ($popDiscovered ? 4 : 2) + ($user->home_ward_id === $ward->id ? 1 : 0);
-        $ward->increment('spiritual_openness', $opennessGain);
-        Npc::where('game_session_id', $action->game_session_id)
-            ->where('ward_id', $ward->id)
-            ->increment('trust_level', rand(2, 5));
+        $ward->update(['spiritual_openness' => min(100, $ward->spiritual_openness + $opennessGain)]);
+        $this->incrementClamped(
+            Npc::where('game_session_id', $action->game_session_id)->where('ward_id', $ward->id),
+            'trust_level',
+            rand(2, 5),
+        );
 
         // Save prayer walk route record
         PrayerWalk::create([
@@ -2290,8 +2295,8 @@ class FourFieldsEngine
                 'status' => ReceptivityStatus::Yellow,
                 'yellow_since_game_month' => $gameMonth,
                 'seeking_months' => 0,
+                'trust_level' => min(100, $unreachedNpc->trust_level + rand(12, 20)),
             ]);
-            $unreachedNpc->increment('trust_level', rand(12, 20));
             $discoveredNpc = $unreachedNpc;
             $oikosUnlocked = true;
         } else {
@@ -2345,7 +2350,7 @@ class FourFieldsEngine
 
         // 4. Soften ward atmosphere and record contribution
         $opennessGain = 2 + ($user->home_ward_id === $ward->id ? 1 : 0);
-        $ward->increment('spiritual_openness', $opennessGain);
+        $ward->update(['spiritual_openness' => min(100, $ward->spiritual_openness + $opennessGain)]);
 
         NpcContribution::create([
             'game_session_id' => $action->game_session_id,
@@ -2392,9 +2397,11 @@ class FourFieldsEngine
         $ward = $action->ward;
 
         // Soften soil across all NPCs in the ward
-        Npc::where('game_session_id', $action->game_session_id)
-            ->where('ward_id', $ward->id)
-            ->increment('trust_level', rand(12, 18));
+        $this->incrementClamped(
+            Npc::where('game_session_id', $action->game_session_id)->where('ward_id', $ward->id),
+            'trust_level',
+            rand(12, 18),
+        );
 
         // Surface Person of Peace if unreached
         $pop = Npc::where('game_session_id', $action->game_session_id)
@@ -2739,7 +2746,7 @@ class FourFieldsEngine
             if ($unsavedTargetRel && $unsavedTargetRel->relatedNpc) {
                 $targetNpc = $unsavedTargetRel->relatedNpc;
                 $trustBoost = (int) round(rand(20, 30) * $unsavedTargetRel->relationship_type->viralInfluenceFactor());
-                $targetNpc->increment('trust_level', $trustBoost);
+                $targetNpc->update(['trust_level' => min(100, $targetNpc->trust_level + $trustBoost)]);
 
                 // If trust crosses threshold, target accepts Christ!
                 if ($targetNpc->trust_level >= 60) {
@@ -3052,5 +3059,17 @@ class FourFieldsEngine
             'dissolved_count' => $dissolvedCount,
             'highlights' => $highlights,
         ];
+    }
+
+    /**
+     * Increment a 0-100 percentage column on a query builder without exceeding the max value.
+     */
+    protected function incrementClamped(Builder $query, string $column, int $amount, int $max = 100): int
+    {
+        $amount = max(0, $amount);
+
+        return $query->update([
+            $column => DB::raw("CASE WHEN {$column} + {$amount} > {$max} THEN {$max} ELSE {$column} + {$amount} END"),
+        ]);
     }
 }

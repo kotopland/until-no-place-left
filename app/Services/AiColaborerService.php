@@ -567,7 +567,7 @@ class AiColaborerService
         $aiColaborer->increment('coop_synergy_score', 15);
 
         // Extra spiritual softening for 2-by-2 biblical teamwork
-        $ward->increment('spiritual_openness', 2);
+        $ward->update(['spiritual_openness' => min(100, $ward->spiritual_openness + 2)]);
 
         return $outcome;
     }

@@ -1033,7 +1033,9 @@ class RealLifeSimulationService
         if ($gameMonth <= 2) {
             Npc::where('game_session_id', $session->id)
                 ->where('status', ReceptivityStatus::Yellow)
-                ->increment('trust_level', 6);
+                ->update([
+                    'trust_level' => DB::raw('CASE WHEN trust_level + 6 > 100 THEN 100 ELSE trust_level + 6 END'),
+                ]);
 
             return;
         }
